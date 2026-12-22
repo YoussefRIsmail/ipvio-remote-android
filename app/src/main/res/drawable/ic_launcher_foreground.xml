@@ -1,25 +1,41 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Outer wireless pulse rings -->
     <path
-        android:fillColor="#0E1528"
-        android:pathData="M0,0h108v108h-108z" />
-    <path
-        android:fillColor="#1A2648"
-        android:pathData="M54,18c19.88,0 36,16.12 36,36s-16.12,36 -36,36 -36,-16.12 -36,-36 16.12,-36 36,-36z" />
-    <path
-        android:fillColor="#4ADE80"
-        android:pathData="M43,36l28,18 -28,18z" />
-    <path
-        android:strokeColor="#60A5FA"
-        android:strokeWidth="3.5"
+        android:strokeColor="#5538BDF8"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M34,27c11,-11 29,-11 40,0" />
+        android:pathData="M30,34a34,34 0,0 1,48 0" />
     <path
-        android:strokeColor="#4ADE80"
-        android:strokeWidth="3"
+        android:strokeColor="#AA4ADE80"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M41,33c7,-7 19,-7 26,0" />
+        android:pathData="M37,41a24,24 0,0 1,34 0" />
+    <!-- Glossy D-Pad ring -->
+    <path
+        android:pathData="M54,37c11.6,0 21,9.4 21,21s-9.4,21 -21,21 -21,-9.4 -21,-21 9.4,-21 21,-21z"
+        android:fillColor="#1E2F52"
+        android:strokeColor="#4493C5FD"
+        android:strokeWidth="1.8" />
+    <!-- Glowing play triangle inside OK button -->
+    <path
+        android:pathData="M48,47l16,11 -16,11z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="46"
+                android:startY="46"
+                android:endX="66"
+                android:endY="70"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#4ADE80" />
+                <item android:offset="1.0" android:color="#38BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

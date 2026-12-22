@@ -26,7 +26,6 @@ object IpvioScanner {
 
     data class ParsedLink(val host: String, val port: Int, val code: String)
 
-    /** Parses a pasted URL like http://192.168.1.5:8765/r?code=7992 */
     fun parseUrl(input: String): ParsedLink? {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return null
@@ -40,7 +39,6 @@ object IpvioScanner {
         }.getOrNull()
     }
 
-    /** Finds local IPv4 subnets like "192.168.1" from active Wi-Fi/LAN interfaces. */
     fun localSubnets(): List<String> {
         val result = LinkedHashSet<String>()
         runCatching {
@@ -51,9 +49,7 @@ object IpvioScanner {
                     if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
                         val ip = addr.hostAddress ?: continue
                         val prefix = ip.substringBeforeLast('.', "")
-                        if (prefix.count { it == '.' } == 2) {
-                            result.add(prefix)
-                        }
+                        if (prefix.count { it == '.' } == 2) result.add(prefix)
                     }
                 }
             }
@@ -64,10 +60,7 @@ object IpvioScanner {
     suspend fun probeHostPort(host: String, port: Int): DiscoveredTv? = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         runCatching {
-            val req = Request.Builder()
-                .url("http://$host:$port/r")
-                .header("Accept", "text/html")
-                .build()
+            val req = Request.Builder().url("http://$host:$port/r").header("Accept", "text/html").build()
             probeClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext null
                 val body = resp.body?.string().orEmpty()
@@ -78,10 +71,6 @@ object IpvioScanner {
         }.getOrNull()
     }
 
-    /**
-     * Scans the local /24 subnet(s) in parallel (primarily port 8765, then fallback ports 8766..8775 if needed)
-     * and reports progress from 0f..1f.
-     */
     suspend fun scanLan(
         onProgress: (Float) -> Unit = {},
         onFound: (DiscoveredTv) -> Unit = {}
@@ -97,8 +86,7 @@ object IpvioScanner {
         val total = targets.size
         val found = ArrayList<DiscoveredTv>()
 
-        // Fast pass on primary port 8765
-        val jobs = targets.map { host ->
+        targets.map { host ->
             async(Dispatchers.IO) {
                 semaphore.withPermit {
                     val tv = probeHostPort(host, 8765)
@@ -110,18 +98,15 @@ object IpvioScanner {
                             onFound(tv)
                         }
                     }
-                    tv
                 }
             }
-        }
-        jobs.awaitAll()
+        }.awaitAll()
 
-        // Secondary pass if nothing was found on 8765 (check 8766..8775)
         if (found.isEmpty()) {
             val extraPorts = PORTS.drop(1)
             val totalExtra = targets.size * extraPorts.size
             var doneExtra = 0
-            val extraJobs = targets.flatMap { host ->
+            targets.flatMap { host ->
                 extraPorts.map { port ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
@@ -134,12 +119,10 @@ object IpvioScanner {
                                     onFound(tv)
                                 }
                             }
-                            tv
                         }
                     }
                 }
-            }
-            extraJobs.awaitAll()
+            }.awaitAll()
         }
 
         onProgress(1f)

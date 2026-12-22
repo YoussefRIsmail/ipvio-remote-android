@@ -3,7 +3,6 @@ package com.ipvio.remote.ui.screens
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -27,6 +26,10 @@ import com.ipvio.remote.data.DiscoveredTv
 import com.ipvio.remote.data.TvDevice
 import com.ipvio.remote.network.IpvioScanner
 import com.ipvio.remote.ui.UiState
+import com.ipvio.remote.ui.components.BouncyCard
+import com.ipvio.remote.ui.components.GlassPanel
+import com.ipvio.remote.ui.components.PillBadge
+import com.ipvio.remote.ui.components.PulsingDot
 import com.ipvio.remote.ui.i18n.S
 
 @Composable
@@ -43,211 +46,186 @@ fun ConnectScreen(
     var manualInput by remember { mutableStateOf("") }
     var showManual by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        val isWide = maxWidth >= 600.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isWide) 32.dp else 18.dp, vertical = 14.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(s.appTitle, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
-                Spacer(Modifier.height(4.dp))
-                Text(s.connectSubtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (onClose != null) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = s.close)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        // Radar Scanner Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                RadarIndicator(scanning = state.isScanning)
-                Spacer(Modifier.height(12.dp))
-                if (state.isScanning) {
-                    Text(
-                        "${s.scanning} ${(state.scanProgress * 100).toInt()}%",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { state.scanProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                    )
-                } else {
-                    Button(
-                        onClick = onScan,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.WifiFind, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(s.scanNow, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
-
-        // Auth error or lockout banner
-        if (state.authErrorMsg != null || state.lockoutSec > 0) {
-            Spacer(Modifier.height(12.dp))
-            Surface(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(10.dp))
-                    val text = when {
-                        state.lockoutSec > 0 -> "${s.lockedPin} (${state.lockoutSec}s)"
-                        state.authErrorMsg == "wrong" -> s.wrongPin
-                        state.authErrorMsg == "locked" -> s.lockedPin
-                        else -> state.authErrorMsg.orEmpty()
-                    }
-                    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s.appTitle, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
+                    Spacer(Modifier.height(2.dp))
+                    Text(s.connectSubtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (state.discoveredTvs.isNotEmpty()) {
-                item {
-                    Text(s.discoveredDevices, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                }
-                items(state.discoveredTvs, key = { "disc_${it.id}" }) { tv ->
-                    DiscoveredTvRow(tv = tv, onClick = {
-                        selectedTarget = tv.host to tv.port
-                        pinInput = state.savedTvs.firstOrNull { it.id == tv.id }?.code.orEmpty()
-                    })
+                if (onClose != null) {
+                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = s.close) }
                 }
             }
 
-            if (state.savedTvs.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(6.dp))
-                    Text(s.savedDevices, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                items(state.savedTvs, key = { "saved_${it.id}" }) { tv ->
-                    SavedTvRow(
-                        tv = tv,
-                        isCurrent = state.isConnected && state.connectedTv?.id == tv.id,
-                        connectedLabel = s.connected,
-                        onConnect = {
-                            if (tv.code.length == 4) onConnect(tv.host, tv.port, tv.code)
-                            else {
-                                selectedTarget = tv.host to tv.port
-                                pinInput = tv.code
-                            }
-                        },
-                        onDelete = { onRemoveSaved(tv.id) }
-                    )
-                }
-            }
+            Spacer(Modifier.height(16.dp))
 
-            if (!state.isScanning && state.discoveredTvs.isEmpty() && state.savedTvs.isEmpty()) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Rounded.TvOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+            val radarContent: @Composable () -> Unit = {
+                GlassPanel(accentBorder = state.isScanning, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AnimatedRadar(scanning = state.isScanning)
+                        Spacer(Modifier.height(12.dp))
+                        if (state.isScanning) {
+                            Text(
+                                "${s.scanning} ${(state.scanProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             Spacer(Modifier.height(8.dp))
-                            Text(s.noDevicesFound, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            LinearProgressIndicator(
+                                progress = { state.scanProgress },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                            )
+                        } else {
+                            Button(
+                                onClick = onScan,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.WifiFind, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(s.scanNow, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
 
-            // Manual / Paste URL card
-            item {
-                Spacer(Modifier.height(6.dp))
-                OutlinedButton(
-                    onClick = { showManual = !showManual },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Rounded.Link, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(s.manualConnect)
-                }
-                if (showManual) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = manualInput,
-                                onValueChange = { manualInput = it },
-                                label = { Text(s.urlOrIpHint) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = pinInput,
-                                onValueChange = { pinInput = it.filter { c -> c.isDigit() }.take(4) },
-                                label = { Text(s.codeLabel) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Button(
-                                onClick = {
-                                    val parsed = IpvioScanner.parseUrl(manualInput) ?: return@Button
-                                    val code = pinInput.ifBlank { parsed.code }
-                                    if (code.length == 4) onConnect(parsed.host, parsed.port, code)
+            val listContent: @Composable (Modifier) -> Unit = { mod ->
+                LazyColumn(modifier = mod, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.authErrorMsg != null || state.lockoutSec > 0) {
+                        item {
+                            GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.width(10.dp))
+                                    val txt = when {
+                                        state.lockoutSec > 0 -> "${s.lockedPin} (${state.lockoutSec}s)"
+                                        state.authErrorMsg == "wrong" -> s.wrongPin
+                                        state.authErrorMsg == "locked" -> s.lockedPin
+                                        else -> state.authErrorMsg.orEmpty()
+                                    }
+                                    Text(txt, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.discoveredTvs.isNotEmpty()) {
+                        item { Text(s.discoveredDevices, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                        items(state.discoveredTvs, key = { "d_${it.id}" }) { tv ->
+                            DiscoveredTvCard(tv) {
+                                selectedTarget = tv.host to tv.port
+                                pinInput = state.savedTvs.firstOrNull { it.id == tv.id }?.code.orEmpty()
+                            }
+                        }
+                    }
+
+                    if (state.savedTvs.isNotEmpty()) {
+                        item { Text(s.savedDevices, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        items(state.savedTvs, key = { "s_${it.id}" }) { tv ->
+                            SavedTvCard(
+                                tv = tv,
+                                isCurrent = state.isConnected && state.connectedTv?.id == tv.id,
+                                connectedLabel = s.connected,
+                                onConnect = {
+                                    if (tv.code.length == 4) onConnect(tv.host, tv.port, tv.code)
+                                    else { selectedTarget = tv.host to tv.port; pinInput = tv.code }
                                 },
-                                enabled = manualInput.isNotBlank() && state.lockoutSec == 0 && !state.isConnecting,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text(s.connect, fontWeight = FontWeight.SemiBold)
+                                onDelete = { onRemoveSaved(tv.id) }
+                            )
+                        }
+                    }
+
+                    if (!state.isScanning && state.discoveredTvs.isEmpty() && state.savedTvs.isEmpty()) {
+                        item {
+                            GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(Icons.Rounded.TvOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(s.noDevicesFound, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        OutlinedButton(onClick = { showManual = !showManual }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                            Icon(Icons.Rounded.Link, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(s.manualConnect)
+                        }
+                        if (showManual) {
+                            Spacer(Modifier.height(10.dp))
+                            GlassPanel(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedTextField(value = manualInput, onValueChange = { manualInput = it }, label = { Text(s.urlOrIpHint) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(
+                                        value = pinInput,
+                                        onValueChange = { pinInput = it.filter { c -> c.isDigit() }.take(4) },
+                                        label = { Text(s.codeLabel) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val parsed = IpvioScanner.parseUrl(manualInput) ?: return@Button
+                                            val code = pinInput.ifBlank { parsed.code }
+                                            if (code.length == 4) onConnect(parsed.host, parsed.port, code)
+                                        },
+                                        enabled = manualInput.isNotBlank() && state.lockoutSec == 0 && !state.isConnecting,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text(s.connect, fontWeight = FontWeight.Bold) }
+                                }
                             }
                         }
                     }
                 }
+            }
+
+            if (isWide) {
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Box(modifier = Modifier.weight(0.9f)) { radarContent() }
+                    listContent(Modifier.weight(1.3f))
+                }
+            } else {
+                radarContent()
+                Spacer(Modifier.height(14.dp))
+                listContent(Modifier.weight(1f))
             }
         }
     }
 
-    // PIN entry dialog when tapping a discovered TV
     selectedTarget?.let { (host, port) ->
         AlertDialog(
             onDismissRequest = { selectedTarget = null },
@@ -267,123 +245,77 @@ fun ConnectScreen(
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        onConnect(host, port, pinInput)
-                        selectedTarget = null
-                    },
+                    onClick = { onConnect(host, port, pinInput); selectedTarget = null },
                     enabled = pinInput.length == 4 && state.lockoutSec == 0
-                ) {
-                    Text(s.connect)
-                }
+                ) { Text(s.connect) }
             },
-            dismissButton = {
-                TextButton(onClick = { selectedTarget = null }) { Text(s.cancel) }
-            }
+            dismissButton = { TextButton(onClick = { selectedTarget = null }) { Text(s.cancel) } }
         )
     }
 }
 
 @Composable
-private fun RadarIndicator(scanning: Boolean) {
+private fun AnimatedRadar(scanning: Boolean) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val infiniteTransition = rememberInfiniteTransition(label = "radar")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulse"
-    )
+    val inf = rememberInfiniteTransition(label = "radar")
+    val p1 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "p1")
+    val p2 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1800, delayMillis = 600, easing = LinearEasing)), label = "p2")
 
-    Box(
-        modifier = Modifier.size(110.dp),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = Modifier.size(126.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = size.minDimension / 2f
-            drawCircle(
-                color = primary.copy(alpha = if (scanning) (1f - pulse) * 0.45f else 0.14f),
-                radius = radius * (if (scanning) pulse else 0.9f),
-                style = Stroke(width = 3f)
-            )
-            drawCircle(
-                color = primary.copy(alpha = 0.2f),
-                radius = radius * 0.65f,
-                style = Stroke(width = 2f)
-            )
+            val r = size.minDimension / 2f
+            drawCircle(color = primary.copy(alpha = 0.14f), radius = r * 0.92f, style = Stroke(2f))
+            drawCircle(color = primary.copy(alpha = 0.18f), radius = r * 0.62f, style = Stroke(2f))
+            if (scanning) {
+                drawCircle(color = primary.copy(alpha = (1f - p1) * 0.6f), radius = r * p1, style = Stroke(3.5f))
+                drawCircle(color = secondary.copy(alpha = (1f - p2) * 0.55f), radius = r * p2, style = Stroke(3f))
+            }
         }
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(60.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    Brush.linearGradient(
+                        listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer)
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (scanning) Icons.Rounded.Radar else Icons.Rounded.Tv,
                 contentDescription = null,
                 tint = if (scanning) secondary else primary,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
         }
     }
 }
 
 @Composable
-private fun DiscoveredTvRow(tv: DiscoveredTv, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Tv, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-            }
+private fun DiscoveredTvCard(tv: DiscoveredTv, onClick: () -> Unit) {
+    BouncyCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            PulsingDot(color = MaterialTheme.colorScheme.secondary, size = 10.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("IPVIO Stream TV", style = MaterialTheme.typography.titleMedium)
-                Text("${tv.host}:${tv.port}  •  ${tv.latencyMs}ms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("IPVIO Stream TV", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("${tv.host}:${tv.port}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            PillBadge("${tv.latencyMs} ms", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary)
         }
     }
 }
 
 @Composable
-private fun SavedTvRow(
-    tv: TvDevice,
-    isCurrent: Boolean,
-    connectedLabel: String,
-    onConnect: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onConnect),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
+private fun SavedTvCard(tv: TvDevice, isCurrent: Boolean, connectedLabel: String, onConnect: () -> Unit, onDelete: () -> Unit) {
+    BouncyCard(
+        onClick = onConnect,
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Rounded.ConnectedTv,
                 contentDescription = null,
@@ -393,10 +325,7 @@ private fun SavedTvRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(tv.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    buildString {
-                        append("${tv.host}:${tv.port}")
-                        if (isCurrent) append("  •  $connectedLabel")
-                    },
+                    buildString { append("${tv.host}:${tv.port}"); if (isCurrent) append(" • $connectedLabel") },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isCurrent) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                 )

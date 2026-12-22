@@ -1,13 +1,13 @@
 package com.ipvio.remote.data
 
 enum class ThemeMode(val id: String) {
-    CINEMA_MIDNIGHT("cinema"),
-    AMOLED_BLACK("amoled"),
-    EMERALD_PULSE("emerald"),
-    CLEAN_DAYLIGHT("light");
+    MIDNIGHT_AURORA("aurora"),
+    AMOLED_OBSIDIAN("amoled"),
+    EMERALD_SIGNAL("emerald"),
+    SUNLIT_SLATE("light");
 
     companion object {
-        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: CINEMA_MIDNIGHT
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: MIDNIGHT_AURORA
     }
 }
 
@@ -72,7 +72,7 @@ data class MediaItem(
     val group: String = "",
     val poster: String = "",
     val rating: Double = 0.0,
-    val kind: String = "m", // m, s, l
+    val kind: String = "m",
     val isFav: Boolean = false,
     val nowPlaying: String = "",
     val nowStart: Long = 0,
@@ -136,7 +136,7 @@ data class SportGame(
     val away: String,
     val homeScore: String,
     val awayScore: String,
-    val state: Int, // 0 upcoming, 1 live, 2 finished
+    val state: Int,
     val detail: String,
     val startSec: Long,
     val watchable: Boolean,
@@ -144,26 +144,10 @@ data class SportGame(
     val pinned: Boolean
 )
 
-data class SportLeague(
-    val path: String,
-    val name: String
-)
-
-data class SportTeam(
-    val id: String,
-    val name: String,
-    val fav: Boolean
-)
-
-data class TvLang(
-    val code: String,
-    val name: String
-)
-
-data class ParentalState(
-    val pinSet: Boolean = false,
-    val hideAdult: Boolean = true
-)
+data class SportLeague(val path: String, val name: String)
+data class SportTeam(val id: String, val name: String, val fav: Boolean)
+data class TvLang(val code: String, val name: String)
+data class ParentalState(val pinSet: Boolean = false, val hideAdult: Boolean = true)
 
 sealed class ApiResult<out T> {
     data class Ok<T>(val data: T) : ApiResult<T>()

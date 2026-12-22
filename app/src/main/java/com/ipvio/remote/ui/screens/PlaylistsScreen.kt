@@ -1,9 +1,9 @@
 package com.ipvio.remote.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -11,12 +11,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipvio.remote.data.PlaylistItem
 import com.ipvio.remote.ui.UiState
+import com.ipvio.remote.ui.components.EmptyNotice
+import com.ipvio.remote.ui.components.GlassPanel
+import com.ipvio.remote.ui.components.PillBadge
+import com.ipvio.remote.ui.components.PulsingDot
 import com.ipvio.remote.ui.i18n.S
 
 @Composable
@@ -44,114 +47,126 @@ fun PlaylistsScreen(
     val primaryItem = state.playlists.firstOrNull {
         it.index == state.primaryPlaylistIndex || (state.primaryPlaylistHost.isNotBlank() && it.host == state.primaryPlaylistHost)
     }
-    val canReturnToPrimary = primaryItem != null && activeItem != null && primaryItem.index != activeItem.index
+    val canReturn = primaryItem != null && activeItem != null && primaryItem.index != activeItem.index
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(s.playlistsTitle, style = MaterialTheme.typography.headlineSmall)
-            Row {
-                IconButton(onClick = onRefresh, enabled = state.isConnected) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null)
-                }
-                FilledTonalIconButton(onClick = { showAddDialog = true }, enabled = state.isConnected) {
-                    Icon(Icons.Rounded.Add, contentDescription = s.addPlaylist)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val cols = if (maxWidth >= 600.dp) 2 else 1
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(s.playlistsTitle, style = MaterialTheme.typography.headlineSmall)
+                Row {
+                    IconButton(onClick = onRefresh, enabled = state.isConnected) { Icon(Icons.Rounded.Refresh, contentDescription = null) }
+                    FilledTonalIconButton(onClick = { showAddDialog = true }, enabled = state.isConnected) {
+                        Icon(Icons.Rounded.Add, contentDescription = s.addPlaylist)
+                    }
                 }
             }
-        }
+            Text(s.playlistHintNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        Spacer(Modifier.height(6.dp))
-        Text(
-            s.playlistHintNote,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        if (canReturnToPrimary) {
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onReturnToPrimary,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-            ) {
-                Icon(Icons.Rounded.Star, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("${s.returnToPrimary}: ${primaryItem!!.name}", fontWeight = FontWeight.SemiBold)
+            if (canReturn) {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onReturnToPrimary,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                ) {
+                    Icon(Icons.Rounded.Star, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${s.returnToPrimary}: ${primaryItem!!.name}", fontWeight = FontWeight.Bold)
+                }
             }
-        }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+            if (state.playlistsLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+            }
 
-        if (state.playlistsLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-        }
+            if (!state.isConnected) {
+                EmptyNotice(Icons.Rounded.CloudOff, s.notConnectedBanner)
+            } else if (state.playlists.isEmpty() && !state.playlistsLoading) {
+                EmptyNotice(Icons.Rounded.PlaylistPlay, s.emptyList)
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(cols),
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(state.playlists, key = { "${it.index}_${it.host}" }) { pl ->
+                        val isPrimary = primaryItem?.index == pl.index
+                        GlassPanel(accentBorder = pl.activeOnTv, modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (pl.activeOnTv) {
+                                        PulsingDot(color = MaterialTheme.colorScheme.secondary, size = 10.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                    } else {
+                                        Icon(Icons.Rounded.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(pl.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        if (pl.host.isNotBlank()) {
+                                            Text(pl.host, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    if (pl.isXtream) PillBadge("Xtream", MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f), MaterialTheme.colorScheme.tertiary)
+                                }
 
-        if (!state.isConnected) {
-            EmptyStateCard(Icons.Rounded.CloudOff, s.notConnectedBanner)
-        } else if (state.playlists.isEmpty() && !state.playlistsLoading) {
-            EmptyStateCard(Icons.Rounded.PlaylistPlay, s.emptyList)
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(state.playlists, key = { "${it.index}_${it.host}" }) { pl ->
-                    val isPrimary = primaryItem?.index == pl.index
-                    PlaylistCard(
-                        item = pl,
-                        isPrimary = isPrimary,
-                        s = s,
-                        onUseNow = { onUseNow(pl.index) },
-                        onPinPrimary = { onPinPrimary(pl) },
-                        onBrowse = {
-                            if (!pl.activeOnTv) onUseNow(pl.index)
-                            onBrowseContent()
-                        },
-                        onRename = { renameTarget = pl },
-                        onEditCreds = { credTarget = pl },
-                        onDelete = { deleteTarget = pl }
-                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (pl.activeOnTv) PillBadge(s.activeNowBadge, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary)
+                                    if (isPrimary) PillBadge("★ ${s.primaryBadge}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = { if (pl.activeOnTv) onBrowseContent() else onUseNow(pl.index) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(vertical = 8.dp)
+                                    ) { Text(if (pl.activeOnTv) s.browseThis else s.useNow, maxLines = 1) }
+
+                                    if (!isPrimary) {
+                                        FilledTonalButton(
+                                            onClick = { onPinPrimary(pl) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(vertical = 8.dp)
+                                        ) { Text(s.setPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    }
+                                }
+
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { renameTarget = pl }) { Text(s.rename) }
+                                    if (pl.isXtream) TextButton(onClick = { credTarget = pl }) { Text(s.editLogin) }
+                                    TextButton(
+                                        onClick = { deleteTarget = pl },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) { Text(s.delete) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
     if (showAddDialog) {
-        AddPlaylistDialog(
-            s = s,
-            onDismiss = { showAddDialog = false },
-            onAddM3u = { onAddM3u(it); showAddDialog = false },
-            onAddXtream = { h, u, p -> onAddXtream(h, u, p); showAddDialog = false },
-            onAddStalker = { portal, mac -> onAddStalker(portal, mac); showAddDialog = false }
-        )
+        AddPlaylistDialogV2(s, { showAddDialog = false }, { onAddM3u(it); showAddDialog = false }, { h, u, p -> onAddXtream(h, u, p); showAddDialog = false }, { pt, m -> onAddStalker(pt, m); showAddDialog = false })
     }
-
     renameTarget?.let { target ->
         var text by remember { mutableStateOf(target.name) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(s.rename) },
-            text = {
-                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            },
-            confirmButton = {
-                Button(onClick = { onRename(target.index, text.trim()); renameTarget = null }, enabled = text.isNotBlank()) {
-                    Text(s.save)
-                }
-            },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { Button(onClick = { onRename(target.index, text.trim()); renameTarget = null }, enabled = text.isNotBlank()) { Text(s.save) } },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text(s.cancel) } }
         )
     }
-
     credTarget?.let { target ->
         var server by remember { mutableStateOf(target.server) }
         var user by remember { mutableStateOf(target.user) }
@@ -166,23 +181,17 @@ fun PlaylistsScreen(
                     OutlinedTextField(value = pass, onValueChange = { pass = it }, label = { Text(s.password) }, singleLine = true)
                 }
             },
-            confirmButton = {
-                Button(onClick = { onEditCreds(target.index, server, user, pass); credTarget = null }) { Text(s.save) }
-            },
+            confirmButton = { Button(onClick = { onEditCreds(target.index, server, user, pass); credTarget = null }) { Text(s.save) } },
             dismissButton = { TextButton(onClick = { credTarget = null }) { Text(s.cancel) } }
         )
     }
-
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(target.name) },
             text = { Text(s.confirmDeletePlaylist) },
             confirmButton = {
-                Button(
-                    onClick = { onDelete(target.index); deleteTarget = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text(s.delete) }
+                Button(onClick = { onDelete(target.index); deleteTarget = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(s.delete) }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(s.cancel) } }
         )
@@ -190,121 +199,14 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun PlaylistCard(
-    item: PlaylistItem,
-    isPrimary: Boolean,
-    s: S,
-    onUseNow: () -> Unit,
-    onPinPrimary: () -> Unit,
-    onBrowse: () -> Unit,
-    onRename: () -> Unit,
-    onEditCreds: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = if (item.activeOnTv) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.PlaylistPlay,
-                    contentDescription = null,
-                    tint = if (item.activeOnTv) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(30.dp)
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (item.host.isNotBlank()) {
-                        Text(item.host, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (item.isXtream) {
-                    BadgeTag(label = "Xtream", container = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f), content = MaterialTheme.colorScheme.tertiary)
-                }
-            }
-
-            // Status Badges
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (item.activeOnTv) {
-                    BadgeTag(label = s.activeNowBadge, container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.secondary)
-                }
-                if (isPrimary) {
-                    BadgeTag(label = "★ ${s.primaryBadge}", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.primary)
-                }
-            }
-
-            // Action Buttons
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (!item.activeOnTv) {
-                    Button(
-                        onClick = onUseNow,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(s.useNow, maxLines = 1)
-                    }
-                } else {
-                    Button(
-                        onClick = onBrowse,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(s.browseThis, maxLines = 1)
-                    }
-                }
-                if (!isPrimary) {
-                    FilledTonalButton(
-                        onClick = onPinPrimary,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(s.setPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-
-            // Secondary Management Icons
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onRename) { Text(s.rename) }
-                if (item.isXtream) {
-                    TextButton(onClick = onEditCreds) { Text(s.editLogin) }
-                }
-                TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text(s.delete)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BadgeTag(label: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(container)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = content, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun AddPlaylistDialog(
+private fun AddPlaylistDialogV2(
     s: S,
     onDismiss: () -> Unit,
     onAddM3u: (String) -> Unit,
     onAddXtream: (String, String, String) -> Unit,
     onAddStalker: (String, String) -> Unit
 ) {
-    var mode by remember { mutableIntStateOf(0) } // 0 M3U, 1 Xtream, 2 Stalker
+    var mode by remember { mutableIntStateOf(0) }
     var m3uUrl by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -337,34 +239,14 @@ private fun AddPlaylistDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    when (mode) {
-                        0 -> if (m3uUrl.isNotBlank()) onAddM3u(m3uUrl.trim())
-                        1 -> if (host.isNotBlank() && user.isNotBlank()) onAddXtream(host.trim(), user.trim(), pass.trim())
-                        else -> if (portal.isNotBlank() && mac.isNotBlank()) onAddStalker(portal.trim(), mac.trim())
-                    }
+            Button(onClick = {
+                when (mode) {
+                    0 -> if (m3uUrl.isNotBlank()) onAddM3u(m3uUrl.trim())
+                    1 -> if (host.isNotBlank() && user.isNotBlank()) onAddXtream(host.trim(), user.trim(), pass.trim())
+                    else -> if (portal.isNotBlank() && mac.isNotBlank()) onAddStalker(portal.trim(), mac.trim())
                 }
-            ) { Text(s.save) }
+            }) { Text(s.save) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
     )
-}
-
-@Composable
-fun EmptyStateCard(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }

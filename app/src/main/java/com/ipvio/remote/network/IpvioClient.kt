@@ -45,9 +45,7 @@ class IpvioClient {
                         else -> ApiResult.Error("HTTP ${resp.code}", resp.code)
                     }
                 }
-            }.getOrElse { e ->
-                ApiResult.Error(e.message ?: "Network error")
-            }
+            }.getOrElse { e -> ApiResult.Error(e.message ?: "Network error") }
         }
 
     suspend fun getState(): ApiResult<PlayerState> = when (val r = getJson("state")) {
@@ -100,12 +98,10 @@ class IpvioClient {
         }
     }
 
-    // ─── Playlists ──────────────────────────────────────────────────────────
-
     suspend fun getPlaylists(): ApiResult<List<PlaylistItem>> = when (val r = getJson("pls")) {
         is ApiResult.Ok -> runCatching {
             val arr = JSONArray(r.data)
-            val list = (0 until arr.length()).map { i ->
+            ApiResult.Ok((0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 PlaylistItem(
                     index = o.optInt("i", i),
@@ -116,8 +112,7 @@ class IpvioClient {
                     server = o.optString("s", ""),
                     user = o.optString("u", "")
                 )
-            }
-            ApiResult.Ok(list)
+            })
         }.getOrElse { ApiResult.Error("Parse error") }
         is ApiResult.AuthError -> r
         is ApiResult.Error -> r
@@ -152,10 +147,8 @@ class IpvioClient {
         }
 
     suspend fun addM3uPlaylist(url: String): ApiResult<Boolean> = postSend(mapOf("url" to url))
-
     suspend fun addXtreamPlaylist(host: String, user: String, pass: String): ApiResult<Boolean> =
         postSend(mapOf("host" to host, "user" to user, "pass" to pass))
-
     suspend fun addStalkerPlaylist(portal: String, mac: String): ApiResult<Boolean> =
         postSend(mapOf("portal" to portal, "mac" to mac))
 
@@ -175,8 +168,6 @@ class IpvioClient {
             }
         }.getOrElse { ApiResult.Error(it.message ?: "Network error") }
     }
-
-    // ─── Search, Browse & Content ───────────────────────────────────────────
 
     data class SearchResult(val movies: List<MediaItem>, val series: List<MediaItem>, val live: List<MediaItem>, val loading: Boolean = false)
 
@@ -206,13 +197,7 @@ class IpvioClient {
                 val arr = JSONArray(r.data)
                 ApiResult.Ok((0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
-                    ProgHit(
-                        channelId = o.optString("id"),
-                        channelName = o.optString("ch"),
-                        title = o.optString("t"),
-                        start = o.optLong("s"),
-                        end = o.optLong("e")
-                    )
+                    ProgHit(o.optString("id"), o.optString("ch"), o.optString("t"), o.optLong("s"), o.optLong("e"))
                 })
             }.getOrElse { ApiResult.Error("Parse error") }
             is ApiResult.AuthError -> r
@@ -240,9 +225,7 @@ class IpvioClient {
     }
 
     suspend fun getFavorites(): ApiResult<List<MediaItem>> = when (val r = getJson("favs")) {
-        is ApiResult.Ok -> runCatching {
-            ApiResult.Ok(parseItems(JSONArray(r.data), "l"))
-        }.getOrElse { ApiResult.Error("Parse error") }
+        is ApiResult.Ok -> runCatching { ApiResult.Ok(parseItems(JSONArray(r.data), "l")) }.getOrElse { ApiResult.Error("Parse error") }
         is ApiResult.AuthError -> r
         is ApiResult.Error -> r
     }
@@ -268,9 +251,7 @@ class IpvioClient {
 
     suspend fun getChannels(group: String): ApiResult<List<MediaItem>> =
         when (val r = getJson("channels", mapOf("g" to group))) {
-            is ApiResult.Ok -> runCatching {
-                ApiResult.Ok(parseItems(JSONArray(r.data), "l"))
-            }.getOrElse { ApiResult.Error("Parse error") }
+            is ApiResult.Ok -> runCatching { ApiResult.Ok(parseItems(JSONArray(r.data), "l")) }.getOrElse { ApiResult.Error("Parse error") }
             is ApiResult.AuthError -> r
             is ApiResult.Error -> r
         }
@@ -337,18 +318,12 @@ class IpvioClient {
                 val arr = JSONArray(r.data)
                 ApiResult.Ok((0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
-                    EpisodeItem(
-                        season = o.optInt("s", 1),
-                        num = o.optInt("e", o.optInt("n", i + 1)),
-                        title = o.optString("t", "Episode ${i + 1}")
-                    )
+                    EpisodeItem(o.optInt("s", 1), o.optInt("e", o.optInt("n", i + 1)), o.optString("t", "Episode ${i + 1}"))
                 })
             }.getOrElse { ApiResult.Error("Parse error") }
             is ApiResult.AuthError -> r
             is ApiResult.Error -> r
         }
-
-    // ─── Categories Management ──────────────────────────────────────────────
 
     suspend fun getManagedCategories(area: String): ApiResult<List<CategoryItem>> =
         when (val r = getJson("vcats", mapOf("a" to area))) {
@@ -392,12 +367,10 @@ class IpvioClient {
             is ApiResult.Error -> r
         }
 
-    // ─── Parental & TV Language ─────────────────────────────────────────────
-
     suspend fun getParental(): ApiResult<ParentalState> = when (val r = getJson("adult")) {
         is ApiResult.Ok -> runCatching {
             val o = JSONObject(r.data)
-            ApiResult.Ok(ParentalState(pinSet = o.optBoolean("pin", false), hideAdult = o.optBoolean("hide", true)))
+            ApiResult.Ok(ParentalState(o.optBoolean("pin", false), o.optBoolean("hide", true)))
         }.getOrElse { ApiResult.Error("Parse error") }
         is ApiResult.AuthError -> r
         is ApiResult.Error -> r
@@ -416,13 +389,11 @@ class IpvioClient {
     suspend fun getTvLanguages(): ApiResult<Pair<String, List<TvLang>>> = when (val r = getJson("langs")) {
         is ApiResult.Ok -> runCatching {
             val o = JSONObject(r.data)
-            val current = o.optString("c", "")
             val arr = o.optJSONArray("l") ?: JSONArray()
-            val list = (0 until arr.length()).map { i ->
-                val it = arr.getJSONObject(i)
+            ApiResult.Ok(o.optString("c", "") to (0 until arr.length()).map {
+                val it = arr.getJSONObject(it)
                 TvLang(it.optString("c"), it.optString("n"))
-            }
-            ApiResult.Ok(current to list)
+            })
         }.getOrElse { ApiResult.Error("Parse error") }
         is ApiResult.AuthError -> r
         is ApiResult.Error -> r
@@ -435,18 +406,15 @@ class IpvioClient {
             is ApiResult.Error -> r
         }
 
-    // ─── Sports Hub ─────────────────────────────────────────────────────────
-
     suspend fun getSportGames(view: String): ApiResult<Pair<Boolean, List<SportGame>>> =
         when (val r = getJson("sport", mapOf("v" to view))) {
             is ApiResult.Ok -> runCatching {
                 val trimmed = r.data.trim()
-                if (trimmed.startsWith("{")) {
-                    val o = JSONObject(trimmed)
-                    if (o.optBoolean("off", false)) return@runCatching ApiResult.Ok(true to emptyList())
+                if (trimmed.startsWith("{") && JSONObject(trimmed).optBoolean("off", false)) {
+                    return@runCatching ApiResult.Ok(true to emptyList())
                 }
                 val arr = JSONArray(trimmed)
-                val list = (0 until arr.length()).map { i ->
+                ApiResult.Ok(false to (0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
                     SportGame(
                         key = o.optString("k"),
@@ -463,8 +431,7 @@ class IpvioClient {
                         fav = o.optBoolean("f", false),
                         pinned = o.optBoolean("p", false)
                     )
-                }
-                ApiResult.Ok(false to list)
+                })
             }.getOrElse { ApiResult.Error("Parse error") }
             is ApiResult.AuthError -> r
             is ApiResult.Error -> r
@@ -490,8 +457,8 @@ class IpvioClient {
     suspend fun getSportLeagues(): ApiResult<List<SportLeague>> = when (val r = getJson("sleagues")) {
         is ApiResult.Ok -> runCatching {
             val arr = JSONArray(r.data)
-            ApiResult.Ok((0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
+            ApiResult.Ok((0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
                 SportLeague(o.optString("p"), o.optString("n"))
             })
         }.getOrElse { ApiResult.Error("Parse error") }
@@ -503,8 +470,8 @@ class IpvioClient {
         when (val r = getJson("steams", mapOf("p" to leaguePath))) {
             is ApiResult.Ok -> runCatching {
                 val arr = JSONArray(r.data)
-                ApiResult.Ok((0 until arr.length()).map { i ->
-                    val o = arr.getJSONObject(i)
+                ApiResult.Ok((0 until arr.length()).map {
+                    val o = arr.getJSONObject(it)
                     SportTeam(o.optString("id"), o.optString("n"), o.optBoolean("f", false))
                 })
             }.getOrElse { ApiResult.Error("Parse error") }

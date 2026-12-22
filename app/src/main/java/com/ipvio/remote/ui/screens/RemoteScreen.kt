@@ -5,8 +5,9 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -27,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ipvio.remote.ui.UiState
+import com.ipvio.remote.ui.components.BouncyCard
+import com.ipvio.remote.ui.components.GlassPanel
+import com.ipvio.remote.ui.components.SwipeTouchpad
 import com.ipvio.remote.ui.i18n.S
 
 @Composable
@@ -35,9 +40,9 @@ fun RemoteScreen(
     s: S,
     onKey: (String) -> Unit,
     onControl: (String, String) -> Unit,
+    onToggleTouchpad: (Boolean) -> Unit,
     onVoiceQuery: (String) -> Unit,
-    onSetSleepTimer: (Int) -> Unit,
-    onOpenConnect: () -> Unit
+    onSetSleepTimer: (Int) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -54,240 +59,175 @@ fun RemoteScreen(
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            val matches = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val text = matches?.firstOrNull()
-            if (!text.isNullOrBlank()) onVoiceQuery(text)
+            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text ->
+                if (text.isNotBlank()) onVoiceQuery(text)
+            }
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Quick Action Bar: Voice Search, Sleep Timer, Mute
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val navPane: @Composable () -> Unit = {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            SmallActionPill(
-                icon = Icons.Rounded.Mic,
-                label = s.voiceSearch,
-                modifier = Modifier.weight(1f),
-                onClick = {
+            // Mode Switcher: D-Pad / Touchpad (Apple TV style)
+            GlassPanel(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false to s.dpadMode, true to s.touchpadMode).forEach { (isTouch, label) ->
+                        val active = state.touchpadMode == isTouch
+                        BouncyCard(
+                            onClick = { onToggleTouchpad(isTouch) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            borderColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else Color.Transparent
+                        ) {
+                            Row(modifier = Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (isTouch) Icons.Rounded.TouchApp else Icons.Rounded.Gamepad,
+                                    contentDescription = label,
+                                    tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedContent(targetState = state.touchpadMode, label = "pad_switch") { touchMode ->
+                if (touchMode) {
+                    SwipeTouchpad(
+                        hint = s.touchpadHint,
+                        onDirection = { tapKey(it) },
+                        onTapOk = { tapKey("ok") },
+                        onLongPressBack = { tapKey("back") }
+                    )
+                } else {
+                    TactileDPad(okLabel = s.ok, onKey = { tapKey(it) })
+                }
+            }
+        }
+    }
+
+    val controlsPane: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            // Voice, Sleep, Mute
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionPill(Icons.Rounded.Mic, s.voiceSearch, Modifier.weight(1f)) {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     }
                     runCatching { voiceLauncher.launch(intent) }
                 }
-            )
-            SmallActionPill(
-                icon = Icons.Rounded.Bedtime,
-                label = if (state.sleepMinutesLeft > 0) "${state.sleepMinutesLeft}${s.minutes}" else s.sleepTimer,
-                active = state.sleepMinutesLeft > 0,
-                modifier = Modifier.weight(1f),
-                onClick = { showTimerDialog = true }
-            )
-            SmallActionPill(
-                icon = Icons.Rounded.VolumeOff,
-                label = s.mute,
-                modifier = Modifier.weight(0.75f),
-                onClick = { tapKey("mute") }
-            )
-        }
-
-        // Tactile D-Pad Controller
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp,
-            modifier = Modifier.size(248.dp)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                IconButton(
-                    onClick = { tapKey("up") },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp)
-                        .size(64.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", modifier = Modifier.size(38.dp))
-                }
-                IconButton(
-                    onClick = { tapKey("down") },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
-                        .size(64.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", modifier = Modifier.size(38.dp))
-                }
-                IconButton(
-                    onClick = { tapKey("left") },
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 12.dp)
-                        .size(64.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Left", modifier = Modifier.size(38.dp))
-                }
-                IconButton(
-                    onClick = { tapKey("right") },
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 12.dp)
-                        .size(64.dp)
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Right", modifier = Modifier.size(38.dp))
-                }
-
-                // OK center button
-                Box(
-                    modifier = Modifier
-                        .size(86.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { tapKey("ok") },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        s.ok,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ActionPill(
+                    Icons.Rounded.Bedtime,
+                    if (state.sleepMinutesLeft > 0) "${state.sleepMinutesLeft}${s.minutes}" else s.sleepTimer,
+                    Modifier.weight(1f),
+                    active = state.sleepMinutesLeft > 0
+                ) { showTimerDialog = true }
+                ActionPill(Icons.Rounded.VolumeOff, s.mute, Modifier.weight(0.9f)) { tapKey("mute") }
             }
-        }
 
-        // Back / Play-Pause / Stop Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            RemoteRoundButton(
-                icon = Icons.Rounded.ArrowBack,
-                label = s.back,
-                modifier = Modifier.weight(1f),
-                onClick = { tapKey("back") }
-            )
-            RemoteRoundButton(
-                icon = if (state.playerState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                label = if (state.playerState.playing) "Pause" else "Play",
-                highlighted = true,
-                modifier = Modifier.weight(1.2f),
-                onClick = {
-                    if (state.playerState.active) tapCtl("pause") else tapKey("playpause")
-                }
-            )
-            RemoteRoundButton(
-                icon = Icons.Rounded.Stop,
-                label = "Stop",
-                modifier = Modifier.weight(1f),
-                onClick = { tapCtl("stop") }
-            )
-        }
-
-        // Skip -30 / -10 / +10 / +30
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("-30" to "-30s", "-10" to "-10s", "10" to "+10s", "30" to "+30s").forEach { (v, label) ->
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { tapCtl("skip", v) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Box(modifier = Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+            // Back / Play-Pause / Stop
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TransportBtn(Icons.Rounded.ArrowBack, s.back, Modifier.weight(1f)) { tapKey("back") }
+                TransportBtn(
+                    if (state.playerState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (state.playerState.playing) "Pause" else "Play",
+                    Modifier.weight(1.3f),
+                    highlighted = true
+                ) { if (state.playerState.active) tapCtl("pause") else tapKey("playpause") }
+                TransportBtn(Icons.Rounded.Stop, "Stop", Modifier.weight(1f)) { tapCtl("stop") }
             }
-        }
 
-        // Volume & Channel Rockers
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            RockerCard(
-                title = s.volume,
-                topIcon = Icons.Rounded.VolumeUp,
-                bottomIcon = Icons.Rounded.VolumeDown,
-                onTop = { tapCtl("vol", "1") },
-                onBottom = { tapCtl("vol", "-1") },
-                modifier = Modifier.weight(1f)
-            )
-            RockerCard(
-                title = s.channel,
-                topIcon = Icons.Rounded.KeyboardArrowUp,
-                bottomIcon = Icons.Rounded.KeyboardArrowDown,
-                onTop = { tapKey("chup") },
-                onBottom = { tapKey("chdown") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Quick Area Shortcuts
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                Triple("live", Icons.Rounded.LiveTv, s.quickLive),
-                Triple("guide", Icons.Rounded.CalendarViewDay, s.quickGuide),
-                Triple("movies", Icons.Rounded.Movie, s.quickMovies),
-                Triple("series", Icons.Rounded.Tv, s.quickSeries),
-                Triple("sport", Icons.Rounded.SportsSoccer, s.quickSports)
-            ).forEach { (k, icon, label) ->
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { tapKey(k) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+            // Skip -30 / -10 / +10 / +30
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("-30" to "-30s", "-10" to "-10s", "10" to "+10s", "30" to "+30s").forEach { (v, label) ->
+                    BouncyCard(
+                        onClick = { tapCtl("skip", v) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-                        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
                     }
                 }
             }
-        }
 
-        // Color Keys (Red / Green / Yellow / Blue)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            listOf(
-                "red" to Color(0xFFEF4444),
-                "green" to Color(0xFF22C55E),
-                "yellow" to Color(0xFFEAB308),
-                "blue" to Color(0xFF3B82F6)
-            ).forEach { (key, color) ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(color)
-                        .clickable { tapKey(key) }
-                )
+            // Volume & Channel Rockers
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RockerPill(s.volume, Icons.Rounded.VolumeUp, Icons.Rounded.VolumeDown, { tapCtl("vol", "1") }, { tapCtl("vol", "-1") }, Modifier.weight(1f))
+                RockerPill(s.channel, Icons.Rounded.KeyboardArrowUp, Icons.Rounded.KeyboardArrowDown, { tapKey("chup") }, { tapKey("chdown") }, Modifier.weight(1f))
+            }
+
+            // Quick TV Area Shortcuts
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("live", Icons.Rounded.LiveTv, s.quickLive),
+                    Triple("guide", Icons.Rounded.CalendarViewDay, s.quickGuide),
+                    Triple("movies", Icons.Rounded.Movie, s.quickMovies),
+                    Triple("series", Icons.Rounded.Tv, s.quickSeries),
+                    Triple("sport", Icons.Rounded.SportsSoccer, s.quickSports)
+                ).forEach { (k, icon, label) ->
+                    BouncyCard(onClick = { tapKey(k) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
+                        Column(modifier = Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.height(3.dp))
+                            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+
+            // Tactile Color Keys
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    "red" to Color(0xFFEF4444),
+                    "green" to Color(0xFF22C55E),
+                    "yellow" to Color(0xFFEAB308),
+                    "blue" to Color(0xFF3B82F6)
+                ).forEach { (k, c) ->
+                    BouncyCard(
+                        onClick = { tapKey(k) },
+                        modifier = Modifier.weight(1f).height(18.dp),
+                        shape = RoundedCornerShape(9.dp),
+                        containerColor = c,
+                        borderColor = c.copy(alpha = 0.7f)
+                    ) {}
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) { navPane() }
+                Box(modifier = Modifier.weight(1.1f)) { controlsPane() }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                navPane()
+                controlsPane()
+                Spacer(Modifier.height(6.dp))
             }
         }
     }
@@ -299,16 +239,12 @@ fun RemoteScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0, 15, 30, 60, 90).forEach { mins ->
-                        val label = if (mins == 0) s.timerOff else "$mins ${s.minutes}"
                         TextButton(
-                            onClick = {
-                                onSetSleepTimer(mins)
-                                showTimerDialog = false
-                            },
+                            onClick = { onSetSleepTimer(mins); showTimerDialog = false },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                label,
+                                if (mins == 0) s.timerOff else "$mins ${s.minutes}",
                                 fontWeight = if (state.sleepMinutesLeft == mins) FontWeight.Bold else FontWeight.Normal,
                                 color = if (state.sleepMinutesLeft == mins) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
@@ -316,69 +252,84 @@ fun RemoteScreen(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showTimerDialog = false }) { Text(s.close) }
-            }
+            confirmButton = { TextButton(onClick = { showTimerDialog = false }) { Text(s.close) } }
         )
     }
 }
 
 @Composable
-private fun SmallActionPill(
-    icon: ImageVector,
-    label: String,
-    active: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+private fun TactileDPad(okLabel: String, onKey: (String) -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    Box(
+        modifier = Modifier
+            .size(252.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)
+                )
             )
-            Spacer(Modifier.width(6.dp))
+            .border(
+                1.5.dp,
+                Brush.linearGradient(listOf(primary.copy(alpha = 0.5f), secondary.copy(alpha = 0.25f))),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        IconButton(onClick = { onKey("up") }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(66.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", modifier = Modifier.size(40.dp))
+        }
+        IconButton(onClick = { onKey("down") }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(66.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", modifier = Modifier.size(40.dp))
+        }
+        IconButton(onClick = { onKey("left") }, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(66.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Left", modifier = Modifier.size(40.dp))
+        }
+        IconButton(onClick = { onKey("right") }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(66.dp)) {
+            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Right", modifier = Modifier.size(40.dp))
+        }
+
+        // Raised luminous OK Dome
+        BouncyCard(
+            onClick = { onKey("ok") },
+            modifier = Modifier.size(92.dp),
+            shape = CircleShape,
+            containerColor = primary,
+            borderColor = Color.White.copy(alpha = 0.35f)
+        ) {
+            Text(okLabel, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(icon: ImageVector, label: String, modifier: Modifier = Modifier, active: Boolean = false, onClick: () -> Unit) {
+    BouncyCard(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = label, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(5.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun RemoteRoundButton(
-    icon: ImageVector,
-    label: String,
-    highlighted: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+private fun TransportBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, highlighted: Boolean = false, onClick: () -> Unit) {
+    BouncyCard(
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+        containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        borderColor = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            )
+        Column(modifier = Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label, tint = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(2.dp))
             Text(label, style = MaterialTheme.typography.labelMedium)
         }
@@ -386,26 +337,9 @@ private fun RemoteRoundButton(
 }
 
 @Composable
-private fun RockerCard(
-    title: String,
-    topIcon: ImageVector,
-    bottomIcon: ImageVector,
-    onTop: () -> Unit,
-    onBottom: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+private fun RockerPill(title: String, topIcon: ImageVector, bottomIcon: ImageVector, onTop: () -> Unit, onBottom: () -> Unit, modifier: Modifier = Modifier) {
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             IconButton(onClick = onBottom) { Icon(bottomIcon, contentDescription = null) }
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = onTop) { Icon(topIcon, contentDescription = null) }

@@ -21,7 +21,6 @@ data class UiState(
     val showConnectSheet: Boolean = false,
     val activeTab: MainTab = MainTab.REMOTE,
 
-    // Discovery
     val isScanning: Boolean = false,
     val scanProgress: Float = 0f,
     val discoveredTvs: List<DiscoveredTv> = emptyList(),
@@ -29,24 +28,21 @@ data class UiState(
     val lockoutSec: Int = 0,
     val isConnecting: Boolean = false,
 
-    // Preferences
-    val themeMode: ThemeMode = ThemeMode.CINEMA_MIDNIGHT,
+    val themeMode: ThemeMode = ThemeMode.MIDNIGHT_AURORA,
     val appLang: AppLang = AppLang.AR,
     val hapticsEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val touchpadMode: Boolean = false,
     val savedTvs: List<TvDevice> = emptyList(),
 
-    // Live player & sleep timer
     val playerState: PlayerState = PlayerState(),
     val sleepMinutesLeft: Int = 0,
 
-    // Playlists
     val playlists: List<PlaylistItem> = emptyList(),
     val playlistsLoading: Boolean = false,
     val primaryPlaylistIndex: Int = -1,
     val primaryPlaylistHost: String = "",
 
-    // Browse & search
     val searchQuery: String = "",
     val searchMovies: List<MediaItem> = emptyList(),
     val searchSeries: List<MediaItem> = emptyList(),
@@ -63,7 +59,6 @@ data class UiState(
     val selectedEpisodes: List<EpisodeItem> = emptyList(),
     val detailLoading: Boolean = false,
 
-    // Sports
     val sportGames: List<SportGame> = emptyList(),
     val sportOff: Boolean = false,
     val sportLoading: Boolean = false,
@@ -71,14 +66,12 @@ data class UiState(
     val sportTeams: List<SportTeam> = emptyList(),
     val selectedLeaguePath: String? = null,
 
-    // TV Settings
     val managedCategories: List<CategoryItem> = emptyList(),
     val managedCatArea: String = "live",
     val parentalState: ParentalState = ParentalState(),
     val tvLangCurrent: String = "",
     val tvLanguages: List<TvLang> = emptyList(),
 
-    // Feedback
     val toastMessage: String? = null
 )
 
@@ -101,18 +94,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 prefs.appLang,
                 prefs.hapticsEnabled,
                 prefs.keepScreenOn,
-                prefs.savedTvs
-            ) { theme, lang, haptics, keepOn, saved ->
-                Tuple5(theme, lang, haptics, keepOn, saved)
-            }.collect { (theme, lang, haptics, keepOn, saved) ->
+                prefs.touchpadMode
+            ) { theme, lang, haptics, keepOn, touch ->
+                arrayOf<Any>(theme, lang, haptics, keepOn, touch)
+            }.collect { arr ->
+                _state.update {
+                    it.copy(
+                        themeMode = arr[0] as ThemeMode,
+                        appLang = arr[1] as AppLang,
+                        hapticsEnabled = arr[2] as Boolean,
+                        keepScreenOn = arr[3] as Boolean,
+                        touchpadMode = arr[4] as Boolean
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            prefs.savedTvs.collect { saved ->
                 val cur = _state.value.connectedTv
                 val updatedCur = cur?.let { c -> saved.firstOrNull { it.id == c.id } ?: c }
                 _state.update {
                     it.copy(
-                        themeMode = theme,
-                        appLang = lang,
-                        hapticsEnabled = haptics,
-                        keepScreenOn = keepOn,
                         savedTvs = saved,
                         connectedTv = updatedCur,
                         primaryPlaylistIndex = updatedCur?.primaryPlaylistIndex ?: it.primaryPlaylistIndex,
@@ -122,23 +124,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Auto-connect to the last saved TV silently on startup; if unreachable, start auto-scan
         viewModelScope.launch {
             val saved = prefs.savedTvs.first()
             val lastId = prefs.lastTvId.first()
             val candidate = saved.firstOrNull { it.id == lastId } ?: saved.firstOrNull()
             if (candidate != null && candidate.code.length == 4) {
                 val ok = connectInternal(candidate.host, candidate.port, candidate.code, silent = true)
-                if (!ok) {
-                    startAutoScan()
-                }
+                if (!ok) startAutoScan()
             } else {
                 startAutoScan()
             }
         }
     }
-
-    private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 
     fun setTab(tab: MainTab) {
         _state.update { it.copy(activeTab = tab) }
@@ -161,27 +158,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openConnectSheet(show: Boolean) {
         _state.update { it.copy(showConnectSheet = show, authErrorMsg = null) }
-        if (show && _state.value.discoveredTvs.isEmpty() && !_state.value.isScanning) {
-            startAutoScan()
-        }
+        if (show && _state.value.discoveredTvs.isEmpty() && !_state.value.isScanning) startAutoScan()
     }
 
-    fun clearToast() {
-        _state.update { it.copy(toastMessage = null) }
-    }
-
-    private fun showToast(msg: String) {
-        _state.update { it.copy(toastMessage = msg) }
-    }
-
-    // ─── Preferences ────────────────────────────────────────────────────────
+    fun clearToast() = _state.update { it.copy(toastMessage = null) }
+    private fun showToast(msg: String) = _state.update { it.copy(toastMessage = msg) }
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { prefs.setTheme(mode) }
     fun setLang(lang: AppLang) = viewModelScope.launch { prefs.setLang(lang) }
     fun setHaptics(enabled: Boolean) = viewModelScope.launch { prefs.setHaptics(enabled) }
     fun setKeepScreenOn(enabled: Boolean) = viewModelScope.launch { prefs.setKeepScreenOn(enabled) }
-
-    // ─── Discovery & Connection ─────────────────────────────────────────────
+    fun setTouchpadMode(enabled: Boolean) = viewModelScope.launch { prefs.setTouchpadMode(enabled) }
 
     fun startAutoScan() {
         if (scanJob?.isActive == true) return
@@ -202,51 +189,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun handleIncomingUrl(rawUrl: String) {
         val parsed = IpvioScanner.parseUrl(rawUrl) ?: return
-        if (parsed.code.length == 4) {
-            connect(parsed.host, parsed.port, parsed.code)
-        } else {
-            _state.update { it.copy(showConnectSheet = true) }
-        }
+        if (parsed.code.length == 4) connect(parsed.host, parsed.port, parsed.code)
+        else _state.update { it.copy(showConnectSheet = true) }
     }
 
     fun connect(host: String, port: Int, code: String, name: String = "IPVIO TV") {
         if (_state.value.lockoutSec > 0) return
-        viewModelScope.launch {
-            connectInternal(host.trim(), port, code.trim(), name = name, silent = false)
-        }
+        viewModelScope.launch { connectInternal(host.trim(), port, code.trim(), name = name, silent = false) }
     }
 
-    private suspend fun connectInternal(
-        host: String,
-        port: Int,
-        code: String,
-        name: String = "IPVIO TV",
-        silent: Boolean
-    ): Boolean {
+    private suspend fun connectInternal(host: String, port: Int, code: String, name: String = "IPVIO TV", silent: Boolean): Boolean {
         _state.update { it.copy(isConnecting = true, authErrorMsg = null) }
         api.configure(host, port, code)
         return when (val r = api.getState()) {
             is ApiResult.Ok -> {
                 val existing = _state.value.savedTvs.firstOrNull { it.id == "$host:$port" }
                 val device = TvDevice(
-                    host = host,
-                    port = port,
-                    name = existing?.name ?: name,
-                    code = code,
+                    host = host, port = port, name = existing?.name ?: name, code = code,
                     primaryPlaylistUrlHost = existing?.primaryPlaylistUrlHost.orEmpty(),
                     primaryPlaylistIndex = existing?.primaryPlaylistIndex ?: -1
                 )
                 prefs.saveTv(device)
                 _state.update {
                     it.copy(
-                        isConnecting = false,
-                        isConnected = true,
-                        connectedTv = device,
+                        isConnecting = false, isConnected = true, connectedTv = device,
                         primaryPlaylistIndex = device.primaryPlaylistIndex,
                         primaryPlaylistHost = device.primaryPlaylistUrlHost,
-                        showConnectSheet = false,
-                        playerState = r.data,
-                        authErrorMsg = null
+                        showConnectSheet = false, playerState = r.data, authErrorMsg = null
                     )
                 }
                 startPolling()
@@ -257,24 +226,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             is ApiResult.AuthError -> {
                 if (r.locked) startLockoutTimer()
-                _state.update {
-                    it.copy(
-                        isConnecting = false,
-                        isConnected = false,
-                        authErrorMsg = if (r.locked) "locked" else "wrong"
-                    )
-                }
+                _state.update { it.copy(isConnecting = false, isConnected = false, authErrorMsg = if (r.locked) "locked" else "wrong") }
                 if (!silent) showToast(if (r.locked) "Locked (429)" else "Wrong PIN (403)")
                 false
             }
             is ApiResult.Error -> {
-                _state.update {
-                    it.copy(
-                        isConnecting = false,
-                        isConnected = false,
-                        authErrorMsg = if (silent) null else r.message
-                    )
-                }
+                _state.update { it.copy(isConnecting = false, isConnected = false, authErrorMsg = if (silent) null else r.message) }
                 false
             }
         }
@@ -293,22 +250,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun disconnect() {
         pollJob?.cancel()
-        _state.update {
-            it.copy(
-                isConnected = false,
-                playerState = PlayerState(),
-                playlists = emptyList(),
-                showConnectSheet = false
-            )
-        }
+        _state.update { it.copy(isConnected = false, playerState = PlayerState(), playlists = emptyList(), showConnectSheet = false) }
     }
 
     fun removeSavedTv(tvId: String) {
         viewModelScope.launch {
             prefs.removeTv(tvId)
-            if (_state.value.connectedTv?.id == tvId) {
-                disconnect()
-            }
+            if (_state.value.connectedTv?.id == tvId) disconnect()
         }
     }
 
@@ -322,45 +270,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _state.update { it.copy(isConnected = false, showConnectSheet = true, authErrorMsg = "wrong") }
                         break
                     }
-                    is ApiResult.Error -> {
-                        // Keep trying gently without immediately kicking user out on single packet drop
-                    }
+                    is ApiResult.Error -> {}
                 }
-                delay(2000)
+                delay(1800)
             }
         }
     }
 
-    // ─── Remote & Sleep Timer ───────────────────────────────────────────────
-
     fun sendKey(key: String, repeat: Int = 0, hold: Boolean = false) {
-        if (!_state.value.isConnected) {
-            _state.update { it.copy(showConnectSheet = true) }
-            return
-        }
+        if (!_state.value.isConnected) { _state.update { it.copy(showConnectSheet = true) }; return }
         viewModelScope.launch { api.sendKey(key, repeat, hold) }
     }
 
     fun control(cmd: String, value: String = "") {
-        if (!_state.value.isConnected) {
-            _state.update { it.copy(showConnectSheet = true) }
-            return
-        }
+        if (!_state.value.isConnected) { _state.update { it.copy(showConnectSheet = true) }; return }
         viewModelScope.launch {
             api.control(cmd, value)
-            delay(180)
-            (api.getState() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(playerState = r.data) }
-            }
+            delay(160)
+            (api.getState() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(playerState = r.data) } }
         }
     }
 
     fun setSleepTimer(minutes: Int) {
         sleepJob?.cancel()
-        if (minutes <= 0) {
-            _state.update { it.copy(sleepMinutesLeft = 0) }
-            return
-        }
+        if (minutes <= 0) { _state.update { it.copy(sleepMinutesLeft = 0) }; return }
         _state.update { it.copy(sleepMinutesLeft = minutes) }
         sleepJob = viewModelScope.launch {
             for (m in minutes downTo 1) {
@@ -372,8 +305,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ─── Playlists ──────────────────────────────────────────────────────────
-
     fun refreshPlaylists() {
         if (!_state.value.isConnected) return
         viewModelScope.launch {
@@ -381,7 +312,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (val r = api.getPlaylists()) {
                 is ApiResult.Ok -> {
                     val tv = _state.value.connectedTv
-                    // If no pinned primary saved yet, default to the currently active TV list locally
                     val curActive = r.data.firstOrNull { it.activeOnTv }
                     if (tv != null && tv.primaryPlaylistIndex < 0 && curActive != null) {
                         prefs.setPrimaryPlaylist(tv.id, curActive.index, curActive.host)
@@ -395,23 +325,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun usePlaylistNow(index: Int) {
         viewModelScope.launch {
-            when (api.setMainPlaylist(index)) {
-                is ApiResult.Ok -> {
-                    delay(450)
-                    refreshPlaylists()
-                    // Clear stale browse caches so the new playlist's content loads immediately
-                    _state.update {
-                        it.copy(
-                            browseCategories = emptyList(),
-                            browseItems = emptyList(),
-                            browseSelectedGroup = null,
-                            resumeItems = emptyList(),
-                            favItems = emptyList()
-                        )
-                    }
-                    showToast("Switched active playlist")
+            if (api.setMainPlaylist(index) is ApiResult.Ok) {
+                delay(420)
+                refreshPlaylists()
+                _state.update {
+                    it.copy(browseCategories = emptyList(), browseItems = emptyList(), browseSelectedGroup = null, resumeItems = emptyList(), favItems = emptyList())
                 }
-                else -> showToast("Failed to switch playlist")
+                showToast("✓ Playlist switched")
             }
         }
     }
@@ -421,7 +341,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setPrimaryPlaylist(tv.id, item.index, item.host)
             _state.update { it.copy(primaryPlaylistIndex = item.index, primaryPlaylistHost = item.host) }
-            showToast("Pinned as primary")
+            showToast("★ Primary updated")
         }
     }
 
@@ -434,81 +354,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun renamePlaylist(index: Int, newName: String) {
-        viewModelScope.launch {
-            if (api.renamePlaylist(index, newName) is ApiResult.Ok) {
-                delay(250)
-                refreshPlaylists()
-            }
-        }
+        viewModelScope.launch { if (api.renamePlaylist(index, newName) is ApiResult.Ok) { delay(250); refreshPlaylists() } }
     }
 
     fun updateXtreamCreds(index: Int, server: String, user: String, pass: String) {
-        viewModelScope.launch {
-            if (api.updateXtreamCreds(index, server, user, pass) is ApiResult.Ok) {
-                delay(400)
-                refreshPlaylists()
-            }
-        }
+        viewModelScope.launch { if (api.updateXtreamCreds(index, server, user, pass) is ApiResult.Ok) { delay(380); refreshPlaylists() } }
     }
 
     fun deletePlaylist(index: Int) {
-        viewModelScope.launch {
-            if (api.deletePlaylist(index) is ApiResult.Ok) {
-                delay(400)
-                refreshPlaylists()
-            }
-        }
+        viewModelScope.launch { if (api.deletePlaylist(index) is ApiResult.Ok) { delay(380); refreshPlaylists() } }
     }
 
-    fun addM3uPlaylist(url: String) {
-        viewModelScope.launch {
-            if (api.addM3uPlaylist(url) is ApiResult.Ok) {
-                showToast("Sent M3U to TV")
-                delay(1200)
-                refreshPlaylists()
-            }
-        }
-    }
+    fun addM3uPlaylist(url: String) = viewModelScope.launch { if (api.addM3uPlaylist(url) is ApiResult.Ok) { showToast("M3U sent"); delay(1100); refreshPlaylists() } }
+    fun addXtreamPlaylist(h: String, u: String, p: String) = viewModelScope.launch { if (api.addXtreamPlaylist(h, u, p) is ApiResult.Ok) { showToast("Xtream sent"); delay(1100); refreshPlaylists() } }
+    fun addStalkerPlaylist(pt: String, m: String) = viewModelScope.launch { if (api.addStalkerPlaylist(pt, m) is ApiResult.Ok) { showToast("Stalker sent"); delay(1100); refreshPlaylists() } }
 
-    fun addXtreamPlaylist(host: String, user: String, pass: String) {
-        viewModelScope.launch {
-            if (api.addXtreamPlaylist(host, user, pass) is ApiResult.Ok) {
-                showToast("Sent Xtream login to TV")
-                delay(1200)
-                refreshPlaylists()
-            }
-        }
-    }
-
-    fun addStalkerPlaylist(portal: String, mac: String) {
-        viewModelScope.launch {
-            if (api.addStalkerPlaylist(portal, mac) is ApiResult.Ok) {
-                showToast("Sent Stalker portal to TV")
-                delay(1200)
-                refreshPlaylists()
-            }
-        }
-    }
-
-    // ─── Search & Browse ────────────────────────────────────────────────────
-
-    fun updateSearchQuery(q: String) {
-        _state.update { it.copy(searchQuery = q) }
-    }
+    fun updateSearchQuery(q: String) = _state.update { it.copy(searchQuery = q) }
 
     fun performSearch(query: String = _state.value.searchQuery) {
         if (!_state.value.isConnected || query.isBlank()) return
         _state.update { it.copy(searchQuery = query, browseLoading = true) }
         viewModelScope.launch {
             when (val r = api.search(query)) {
-                is ApiResult.Ok -> _state.update {
-                    it.copy(
-                        searchMovies = r.data.movies,
-                        searchSeries = r.data.series,
-                        searchLive = r.data.live,
-                        browseLoading = false
-                    )
-                }
+                is ApiResult.Ok -> _state.update { it.copy(searchMovies = r.data.movies, searchSeries = r.data.series, searchLive = r.data.live, browseLoading = false) }
                 else -> _state.update { it.copy(browseLoading = false) }
             }
         }
@@ -527,30 +395,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshResume() {
         if (!_state.value.isConnected) return
-        viewModelScope.launch {
-            (api.getResume() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(resumeItems = r.data) }
-            }
-        }
+        viewModelScope.launch { (api.getResume() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(resumeItems = r.data) } } }
     }
 
     fun refreshFavorites() {
         if (!_state.value.isConnected) return
-        viewModelScope.launch {
-            (api.getFavorites() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(favItems = r.data) }
-            }
-        }
+        viewModelScope.launch { (api.getFavorites() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(favItems = r.data) } } }
     }
 
-    fun toggleFavorite(id: String) {
-        viewModelScope.launch {
-            if (api.toggleFavorite(id) is ApiResult.Ok) {
-                delay(200)
-                refreshFavorites()
-            }
-        }
-    }
+    fun toggleFavorite(id: String) = viewModelScope.launch { if (api.toggleFavorite(id) is ApiResult.Ok) { delay(200); refreshFavorites() } }
 
     fun loadBrowseCategories(kind: String) {
         if (!_state.value.isConnected) return
@@ -574,9 +427,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } else {
                 when (val r = api.browsePage(kind, group)) {
-                    is ApiResult.Ok -> _state.update {
-                        it.copy(browseItems = r.data.first, browseNextCursor = r.data.second, browseLoading = false)
-                    }
+                    is ApiResult.Ok -> _state.update { it.copy(browseItems = r.data.first, browseNextCursor = r.data.second, browseLoading = false) }
                     else -> _state.update { it.copy(browseLoading = false) }
                 }
             }
@@ -588,18 +439,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cursor = _state.value.browseNextCursor ?: return
         viewModelScope.launch {
             (api.browsePage(kind, group, cursor) as? ApiResult.Ok)?.let { r ->
-                _state.update {
-                    it.copy(browseItems = it.browseItems + r.data.first, browseNextCursor = r.data.second)
-                }
+                _state.update { it.copy(browseItems = it.browseItems + r.data.first, browseNextCursor = r.data.second) }
             }
         }
     }
 
     fun openTitleDetail(id: String, kind: String) {
-        if (kind == "l") {
-            playOnTv(id)
-            return
-        }
+        if (kind == "l") { playOnTv(id); return }
         _state.update { it.copy(detailLoading = true, selectedInfo = null, selectedEpisodes = emptyList()) }
         viewModelScope.launch {
             val info = (api.getInfo(id) as? ApiResult.Ok)?.data
@@ -608,76 +454,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun closeTitleDetail() {
-        _state.update { it.copy(selectedInfo = null, selectedEpisodes = emptyList(), detailLoading = false) }
-    }
+    fun closeTitleDetail() = _state.update { it.copy(selectedInfo = null, selectedEpisodes = emptyList(), detailLoading = false) }
 
     fun playOnTv(id: String, season: Int = 0, ep: Int = 0) {
-        if (!_state.value.isConnected) {
-            _state.update { it.copy(showConnectSheet = true) }
-            return
-        }
+        if (!_state.value.isConnected) { _state.update { it.copy(showConnectSheet = true) }; return }
         viewModelScope.launch {
             api.play(id, season, ep)
-            delay(350)
-            (api.getState() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(playerState = r.data) }
-            }
+            delay(320)
+            (api.getState() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(playerState = r.data) } }
         }
     }
-
-    // ─── Sports Hub ─────────────────────────────────────────────────────────
 
     fun loadSportGames(view: String) {
         if (!_state.value.isConnected) return
         _state.update { it.copy(sportLoading = true) }
         viewModelScope.launch {
             when (val r = api.getSportGames(view)) {
-                is ApiResult.Ok -> _state.update {
-                    it.copy(sportOff = r.data.first, sportGames = r.data.second, sportLoading = false)
-                }
+                is ApiResult.Ok -> _state.update { it.copy(sportOff = r.data.first, sportGames = r.data.second, sportLoading = false) }
                 else -> _state.update { it.copy(sportLoading = false) }
             }
         }
     }
 
-    fun pinSportGame(key: String) {
-        viewModelScope.launch {
-            (api.pinSportGame(key) as? ApiResult.Ok)?.let { r ->
-                _state.update { st ->
-                    st.copy(sportGames = st.sportGames.map { if (it.key == key) it.copy(pinned = r.data) else it })
-                }
-            }
+    fun pinSportGame(key: String) = viewModelScope.launch {
+        (api.pinSportGame(key) as? ApiResult.Ok)?.let { r ->
+            _state.update { st -> st.copy(sportGames = st.sportGames.map { if (it.key == key) it.copy(pinned = r.data) else it }) }
         }
     }
 
-    fun watchSportGame(key: String) {
-        viewModelScope.launch {
-            when (val r = api.watchSportGame(key)) {
-                is ApiResult.Ok -> {
-                    if (r.data != null) showToast("▶ ${r.data}")
-                    else showToast("No matching channel found")
-                }
-                else -> {}
-            }
+    fun watchSportGame(key: String) = viewModelScope.launch {
+        (api.watchSportGame(key) as? ApiResult.Ok)?.let { r ->
+            showToast(if (r.data != null) "▶ ${r.data}" else "No matching channel")
         }
     }
 
-    fun loadSportLeagues() {
-        if (!_state.value.isConnected) return
-        viewModelScope.launch {
-            (api.getSportLeagues() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(sportLeagues = r.data) }
-            }
-        }
+    fun loadSportLeagues() = viewModelScope.launch {
+        if (!_state.value.isConnected) return@launch
+        (api.getSportLeagues() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(sportLeagues = r.data) } }
     }
 
     fun loadSportTeams(leaguePath: String) {
         _state.update { it.copy(selectedLeaguePath = leaguePath, sportTeams = emptyList()) }
         viewModelScope.launch {
-            (api.getSportTeams(leaguePath) as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(sportTeams = r.data) }
-            }
+            (api.getSportTeams(leaguePath) as? ApiResult.Ok)?.let { r -> _state.update { it.copy(sportTeams = r.data) } }
         }
     }
 
@@ -685,82 +504,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val lp = _state.value.selectedLeaguePath ?: return
         viewModelScope.launch {
             (api.toggleSportTeamFav(lp, teamId) as? ApiResult.Ok)?.let { r ->
-                _state.update { st ->
-                    st.copy(sportTeams = st.sportTeams.map { if (it.id == teamId) it.copy(fav = r.data) else it })
-                }
+                _state.update { st -> st.copy(sportTeams = st.sportTeams.map { if (it.id == teamId) it.copy(fav = r.data) else it }) }
             }
         }
     }
-
-    // ─── Categories, Parental & TV Language ─────────────────────────────────
 
     fun loadManagedCategories(area: String) {
         if (!_state.value.isConnected) return
         _state.update { it.copy(managedCatArea = area) }
         viewModelScope.launch {
-            (api.getManagedCategories(area) as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(managedCategories = r.data) }
-            }
+            (api.getManagedCategories(area) as? ApiResult.Ok)?.let { r -> _state.update { it.copy(managedCategories = r.data) } }
         }
     }
 
-    fun toggleCategoryHidden(group: String, hide: Boolean) {
+    fun toggleCategoryHidden(group: String, hide: Boolean) = viewModelScope.launch {
         val area = _state.value.managedCatArea
-        viewModelScope.launch {
-            api.setCategoryHidden(area, group, hide)
-            delay(180)
-            loadManagedCategories(area)
-        }
+        api.setCategoryHidden(area, group, hide); delay(180); loadManagedCategories(area)
     }
 
-    fun toggleCategoryFav(group: String) {
-        viewModelScope.launch {
-            api.toggleCategoryFav(group)
-            delay(180)
-            loadManagedCategories(_state.value.managedCatArea)
-        }
+    fun toggleCategoryFav(group: String) = viewModelScope.launch {
+        api.toggleCategoryFav(group); delay(180); loadManagedCategories(_state.value.managedCatArea)
     }
 
-    fun moveCategory(group: String, dir: String) {
+    fun moveCategory(group: String, dir: String) = viewModelScope.launch {
         val area = _state.value.managedCatArea
-        viewModelScope.launch {
-            api.moveCategory(area, group, dir)
-            delay(180)
-            loadManagedCategories(area)
+        api.moveCategory(area, group, dir); delay(180); loadManagedCategories(area)
+    }
+
+    fun refreshParental() = viewModelScope.launch {
+        if (!_state.value.isConnected) return@launch
+        (api.getParental() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(parentalState = r.data) } }
+    }
+
+    fun setParentalHide(hide: Boolean, pin: String = "") = viewModelScope.launch {
+        (api.setParental(hide, pin) as? ApiResult.Ok)?.let { r ->
+            if (r.data) refreshParental() else showToast("Wrong parental PIN")
         }
     }
 
-    fun refreshParental() {
-        if (!_state.value.isConnected) return
-        viewModelScope.launch {
-            (api.getParental() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(parentalState = r.data) }
-            }
-        }
+    fun refreshTvLanguages() = viewModelScope.launch {
+        if (!_state.value.isConnected) return@launch
+        (api.getTvLanguages() as? ApiResult.Ok)?.let { r -> _state.update { it.copy(tvLangCurrent = r.data.first, tvLanguages = r.data.second) } }
     }
 
-    fun setParentalHide(hide: Boolean, pin: String = "") {
-        viewModelScope.launch {
-            (api.setParental(hide, pin) as? ApiResult.Ok)?.let { r ->
-                if (r.data) refreshParental() else showToast("Wrong parental PIN")
-            }
-        }
-    }
-
-    fun refreshTvLanguages() {
-        if (!_state.value.isConnected) return
-        viewModelScope.launch {
-            (api.getTvLanguages() as? ApiResult.Ok)?.let { r ->
-                _state.update { it.copy(tvLangCurrent = r.data.first, tvLanguages = r.data.second) }
-            }
-        }
-    }
-
-    fun setTvLanguage(code: String) {
-        viewModelScope.launch {
-            if (api.setTvLanguage(code) is ApiResult.Ok) {
-                _state.update { it.copy(tvLangCurrent = code) }
-            }
-        }
+    fun setTvLanguage(code: String) = viewModelScope.launch {
+        if (api.setTvLanguage(code) is ApiResult.Ok) _state.update { it.copy(tvLangCurrent = code) }
     }
 }

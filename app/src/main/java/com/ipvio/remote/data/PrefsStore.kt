@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Context.dataStore by preferencesDataStore(name = "ipvio_remote_prefs")
+private val Context.dataStore by preferencesDataStore(name = "ipvio_pulse_prefs")
 
 class PrefsStore(private val context: Context) {
 
@@ -19,49 +19,24 @@ class PrefsStore(private val context: Context) {
         val LANG = stringPreferencesKey("app_lang")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val TOUCHPAD_MODE = booleanPreferencesKey("touchpad_mode")
         val LAST_TV_ID = stringPreferencesKey("last_tv_id")
         val SAVED_TVS = stringPreferencesKey("saved_tvs_json")
     }
 
-    val themeMode: Flow<ThemeMode> = context.dataStore.data.map {
-        ThemeMode.fromId(it[Keys.THEME])
-    }
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { ThemeMode.fromId(it[Keys.THEME]) }
+    val appLang: Flow<AppLang> = context.dataStore.data.map { AppLang.fromCode(it[Keys.LANG]) }
+    val hapticsEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.HAPTICS] ?: true }
+    val keepScreenOn: Flow<Boolean> = context.dataStore.data.map { it[Keys.KEEP_SCREEN_ON] ?: true }
+    val touchpadMode: Flow<Boolean> = context.dataStore.data.map { it[Keys.TOUCHPAD_MODE] ?: false }
+    val lastTvId: Flow<String?> = context.dataStore.data.map { it[Keys.LAST_TV_ID] }
+    val savedTvs: Flow<List<TvDevice>> = context.dataStore.data.map { decodeTvs(it[Keys.SAVED_TVS].orEmpty()) }
 
-    val appLang: Flow<AppLang> = context.dataStore.data.map {
-        AppLang.fromCode(it[Keys.LANG])
-    }
-
-    val hapticsEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[Keys.HAPTICS] ?: true
-    }
-
-    val keepScreenOn: Flow<Boolean> = context.dataStore.data.map {
-        it[Keys.KEEP_SCREEN_ON] ?: true
-    }
-
-    val lastTvId: Flow<String?> = context.dataStore.data.map {
-        it[Keys.LAST_TV_ID]
-    }
-
-    val savedTvs: Flow<List<TvDevice>> = context.dataStore.data.map { prefs ->
-        decodeTvs(prefs[Keys.SAVED_TVS].orEmpty())
-    }
-
-    suspend fun setTheme(mode: ThemeMode) {
-        context.dataStore.edit { it[Keys.THEME] = mode.id }
-    }
-
-    suspend fun setLang(lang: AppLang) {
-        context.dataStore.edit { it[Keys.LANG] = lang.code }
-    }
-
-    suspend fun setHaptics(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.HAPTICS] = enabled }
-    }
-
-    suspend fun setKeepScreenOn(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
-    }
+    suspend fun setTheme(mode: ThemeMode) { context.dataStore.edit { it[Keys.THEME] = mode.id } }
+    suspend fun setLang(lang: AppLang) { context.dataStore.edit { it[Keys.LANG] = lang.code } }
+    suspend fun setHaptics(enabled: Boolean) { context.dataStore.edit { it[Keys.HAPTICS] = enabled } }
+    suspend fun setKeepScreenOn(enabled: Boolean) { context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled } }
+    suspend fun setTouchpadMode(enabled: Boolean) { context.dataStore.edit { it[Keys.TOUCHPAD_MODE] = enabled } }
 
     suspend fun saveTv(device: TvDevice) {
         context.dataStore.edit { prefs ->
@@ -108,16 +83,14 @@ class PrefsStore(private val context: Context) {
     private fun encodeTvs(list: List<TvDevice>): String {
         val arr = JSONArray()
         for (tv in list) {
-            arr.put(
-                JSONObject().apply {
-                    put("host", tv.host)
-                    put("port", tv.port)
-                    put("name", tv.name)
-                    put("code", tv.code)
-                    put("pHost", tv.primaryPlaylistUrlHost)
-                    put("pIdx", tv.primaryPlaylistIndex)
-                }
-            )
+            arr.put(JSONObject().apply {
+                put("host", tv.host)
+                put("port", tv.port)
+                put("name", tv.name)
+                put("code", tv.code)
+                put("pHost", tv.primaryPlaylistUrlHost)
+                put("pIdx", tv.primaryPlaylistIndex)
+            })
         }
         return arr.toString()
     }
@@ -129,11 +102,10 @@ class PrefsStore(private val context: Context) {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val host = o.optString("host")
-                val port = o.optInt("port", 8765)
                 if (host.isBlank()) return@mapNotNull null
                 TvDevice(
                     host = host,
-                    port = port,
+                    port = o.optInt("port", 8765),
                     name = o.optString("name", "IPVIO TV"),
                     code = o.optString("code"),
                     primaryPlaylistUrlHost = o.optString("pHost"),

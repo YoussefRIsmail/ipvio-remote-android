@@ -12,8 +12,8 @@ android {
         applicationId = "com.ipvio.remote"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -57,6 +57,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
 
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
@@ -69,7 +70,5 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
 
-    // Play Services code scanner for optional QR scanning fallback (no camera permission bloat)
-    // Kept lightweight with built-in URL paste + manual IP/code fallback as well.
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
