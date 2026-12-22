@@ -23,6 +23,10 @@ data class UiState(
 
     val isScanning: Boolean = false,
     val scanProgress: Float = 0f,
+    val scanSubnets: List<String> = emptyList(),
+    val scanChecked: Int = 0,
+    val scanTotal: Int = 0,
+    val scanOpenPorts: Int = 0,
     val discoveredTvs: List<DiscoveredTv> = emptyList(),
     val authErrorMsg: String? = null,
     val lockoutSec: Int = 0,
@@ -172,11 +176,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startAutoScan() {
         if (scanJob?.isActive == true) return
-        _state.update { it.copy(isScanning = true, scanProgress = 0f, discoveredTvs = emptyList()) }
+        val app = getApplication<Application>()
+        val priority = (_state.value.savedTvs.map { it.host } + listOf("192.168.1.5")).distinct()
+        _state.update {
+            it.copy(
+                isScanning = true,
+                scanProgress = 0f,
+                scanChecked = 0,
+                scanTotal = 0,
+                scanOpenPorts = 0,
+                discoveredTvs = emptyList()
+            )
+        }
         scanJob = viewModelScope.launch {
             IpvioScanner.scanLan(
-                onProgress = { p -> _state.update { it.copy(scanProgress = p) } },
+                context = app,
+                priorityHosts = priority,
+                onStatus = { st ->
+                    _state.update {
+                        it.copy(
+                            scanProgress = st.progress,
+                            scanSubnets = st.subnets,
+                            scanChecked = st.checkedHosts,
+                            scanTotal = st.totalHosts,
+                            scanOpenPorts = st.openPortsFound
+                        )
+                    }
+                },
                 onFound = { tv ->
+                    com.ipvio.remote.ui.components.Haptics.success(app, _state.value.hapticsEnabled)
                     _state.update { st ->
                         if (st.discoveredTvs.any { it.id == tv.id }) st
                         else st.copy(discoveredTvs = (st.discoveredTvs + tv).sortedBy { it.latencyMs })

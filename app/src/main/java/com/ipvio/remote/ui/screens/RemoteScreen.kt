@@ -44,16 +44,17 @@ fun RemoteScreen(
     onVoiceQuery: (String) -> Unit,
     onSetSleepTimer: (Int) -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var showTimerDialog by remember { mutableStateOf(false) }
 
     fun tapKey(k: String) {
-        if (state.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (k == "ok" || k == "back") com.ipvio.remote.ui.components.Haptics.strong(ctx, state.hapticsEnabled)
+        else com.ipvio.remote.ui.components.Haptics.tap(ctx, state.hapticsEnabled)
         onKey(k)
     }
 
     fun tapCtl(cmd: String, v: String = "") {
-        if (state.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        com.ipvio.remote.ui.components.Haptics.strong(ctx, state.hapticsEnabled)
         onControl(cmd, v)
     }
 
@@ -261,9 +262,29 @@ fun RemoteScreen(
 private fun TactileDPad(okLabel: String, onKey: (String) -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    var lastDir by remember { mutableStateOf("") }
+    var flashTick by remember { mutableIntStateOf(0) }
+    val glowAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (flashTick > 0) 0.55f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "dpad_glow"
+    )
+    LaunchedEffect(flashTick) {
+        if (flashTick > 0) {
+            kotlinx.coroutines.delay(140)
+            flashTick = 0
+        }
+    }
+
+    fun press(dir: String) {
+        lastDir = dir
+        flashTick++
+        onKey(dir)
+    }
+
     Box(
         modifier = Modifier
-            .size(252.dp)
+            .size(258.dp)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
@@ -271,32 +292,57 @@ private fun TactileDPad(okLabel: String, onKey: (String) -> Unit) {
                 )
             )
             .border(
-                1.5.dp,
-                Brush.linearGradient(listOf(primary.copy(alpha = 0.5f), secondary.copy(alpha = 0.25f))),
+                2.dp,
+                Brush.linearGradient(
+                    listOf(
+                        primary.copy(alpha = 0.5f + glowAlpha * 0.4f),
+                        secondary.copy(alpha = 0.25f + glowAlpha * 0.5f)
+                    )
+                ),
                 CircleShape
             ),
         contentAlignment = Alignment.Center
     ) {
-        IconButton(onClick = { onKey("up") }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(66.dp)) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Up", modifier = Modifier.size(40.dp))
+        IconButton(onClick = { press("up") }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(66.dp)) {
+            Icon(
+                Icons.Rounded.KeyboardArrowUp,
+                contentDescription = "Up",
+                tint = if (lastDir == "up" && flashTick > 0) secondary else LocalContentColor.current,
+                modifier = Modifier.size(42.dp)
+            )
         }
-        IconButton(onClick = { onKey("down") }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(66.dp)) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Down", modifier = Modifier.size(40.dp))
+        IconButton(onClick = { press("down") }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(66.dp)) {
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = "Down",
+                tint = if (lastDir == "down" && flashTick > 0) secondary else LocalContentColor.current,
+                modifier = Modifier.size(42.dp)
+            )
         }
-        IconButton(onClick = { onKey("left") }, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(66.dp)) {
-            Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Left", modifier = Modifier.size(40.dp))
+        IconButton(onClick = { press("left") }, modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(66.dp)) {
+            Icon(
+                Icons.Rounded.KeyboardArrowLeft,
+                contentDescription = "Left",
+                tint = if (lastDir == "left" && flashTick > 0) secondary else LocalContentColor.current,
+                modifier = Modifier.size(42.dp)
+            )
         }
-        IconButton(onClick = { onKey("right") }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(66.dp)) {
-            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Right", modifier = Modifier.size(40.dp))
+        IconButton(onClick = { press("right") }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(66.dp)) {
+            Icon(
+                Icons.Rounded.KeyboardArrowRight,
+                contentDescription = "Right",
+                tint = if (lastDir == "right" && flashTick > 0) secondary else LocalContentColor.current,
+                modifier = Modifier.size(42.dp)
+            )
         }
 
         // Raised luminous OK Dome
         BouncyCard(
-            onClick = { onKey("ok") },
-            modifier = Modifier.size(92.dp),
+            onClick = { press("ok") },
+            modifier = Modifier.size(94.dp),
             shape = CircleShape,
             containerColor = primary,
-            borderColor = Color.White.copy(alpha = 0.35f)
+            borderColor = Color.White.copy(alpha = 0.45f)
         ) {
             Text(okLabel, color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         }

@@ -96,12 +96,29 @@ fun ConnectScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            val netLabel = buildString {
+                                if (state.scanSubnets.isNotEmpty()) append(state.scanSubnets.joinToString(", ") { "$it.x" })
+                                if (state.scanTotal > 0) append("  •  ${state.scanChecked}/${state.scanTotal}")
+                                if (state.scanOpenPorts > 0) append("  •  ${state.scanOpenPorts} open")
+                            }
+                            if (netLabel.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(netLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
                                 progress = { state.scanProgress },
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                             )
                         } else {
+                            if (state.scanSubnets.isNotEmpty()) {
+                                Text(
+                                    state.scanSubnets.joinToString(", ") { "$it.x:8765–8775" },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
                             Button(
                                 onClick = onScan,
                                 shape = RoundedCornerShape(14.dp),
@@ -259,16 +276,28 @@ private fun AnimatedRadar(scanning: Boolean) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val inf = rememberInfiniteTransition(label = "radar")
-    val p1 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "p1")
-    val p2 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1800, delayMillis = 600, easing = LinearEasing)), label = "p2")
+    val p1 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p1")
+    val p2 by inf.animateFloat(0.2f, 1f, infiniteRepeatable(tween(1600, delayMillis = 530, easing = LinearEasing)), label = "p2")
+    val angle by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "sweep")
 
-    Box(modifier = Modifier.size(126.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(134.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawCircle(color = primary.copy(alpha = 0.14f), radius = r * 0.92f, style = Stroke(2f))
-            drawCircle(color = primary.copy(alpha = 0.18f), radius = r * 0.62f, style = Stroke(2f))
+            drawCircle(color = primary.copy(alpha = 0.14f), radius = r * 0.94f, style = Stroke(2f))
+            drawCircle(color = primary.copy(alpha = 0.18f), radius = r * 0.64f, style = Stroke(2f))
             if (scanning) {
-                drawCircle(color = primary.copy(alpha = (1f - p1) * 0.6f), radius = r * p1, style = Stroke(3.5f))
+                // Rotating sweep arc beam
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        0f to secondary.copy(alpha = 0.0f),
+                        0.75f to secondary.copy(alpha = 0.0f),
+                        1f to secondary.copy(alpha = 0.55f)
+                    ),
+                    startAngle = angle,
+                    sweepAngle = 72f,
+                    useCenter = true
+                )
+                drawCircle(color = primary.copy(alpha = (1f - p1) * 0.65f), radius = r * p1, style = Stroke(3.5f))
                 drawCircle(color = secondary.copy(alpha = (1f - p2) * 0.55f), radius = r * p2, style = Stroke(3f))
             }
         }

@@ -30,20 +30,20 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk IPVIO-Remote-v2.0.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk IPVIO-Remote-v2.1.0.apk
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IPVIO-Remote-v2.0.0
-          path: IPVIO-Remote-v2.0.0.apk
+          name: IPVIO-Remote-v2.1.0
+          path: IPVIO-Remote-v2.1.0.apk
 
       - name: Publish Direct Download Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v2.0.0 --cleanup-tag -y 2>/dev/null || true
-          gh release create v2.0.0 IPVIO-Remote-v2.0.0.apk \
-            --title "IPVIO Remote v2.0.0" \
-            --notes "تطبيق IPVIO Remote للأندرويد بهوية جديدة بالكامل وتصميم تكيّفي لكل الشاشات والتابلت. اضغط على IPVIO-Remote-v2.0.0.apk للتحميل المباشر والتثبيت." \
+          gh release delete v2.1.0 --cleanup-tag -y 2>/dev/null || true
+          gh release create v2.1.0 IPVIO-Remote-v2.1.0.apk \
+            --title "IPVIO Pulse v2.1.0" \
+            --notes "إصلاح جذري لاكتشاف الشاشات على الشبكة المحلية (TCP Pre-Probe + LinkProperties)، اهتزاز لمسي فعلي (Hardware Vibrator)، وأنيميشن وانتقالات أكثر حيوية وسلاسة." \
             --latest

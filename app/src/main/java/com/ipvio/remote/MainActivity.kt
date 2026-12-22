@@ -61,17 +61,26 @@ class MainActivity : ComponentActivity() {
             IpvioPulseTheme(mode = state.themeMode) {
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        if (state.showConnectSheet) {
-                            ConnectScreen(
-                                state = state,
-                                s = s,
-                                onScan = { vm.startAutoScan() },
-                                onConnect = { h, p, c -> vm.connect(h, p, c) },
-                                onRemoveSaved = { vm.removeSavedTv(it) },
-                                onClose = { vm.openConnectSheet(false) }
-                            )
-                        } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             AdaptiveAppScaffold(state, s, vm, snackbarHostState)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = state.showConnectSheet,
+                                enter = androidx.compose.animation.slideInVertically(
+                                    animationSpec = androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                ) { it / 2 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
+                                exit = androidx.compose.animation.slideOutVertically(
+                                    animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                ) { it / 2 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
+                            ) {
+                                ConnectScreen(
+                                    state = state,
+                                    s = s,
+                                    onScan = { vm.startAutoScan() },
+                                    onConnect = { h, p, c -> vm.connect(h, p, c) },
+                                    onRemoveSaved = { vm.removeSavedTv(it) },
+                                    onClose = { vm.openConnectSheet(false) }
+                                )
+                            }
                         }
                     }
                 }
@@ -191,7 +200,23 @@ private fun AdaptiveAppScaffold(
                 }
             ) { padding ->
                 Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-                    AnimatedContent(targetState = state.activeTab, label = "tab_anim") { tab ->
+                    AnimatedContent(
+                        targetState = state.activeTab,
+                        transitionSpec = {
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            val enter = androidx.compose.animation.slideInHorizontally(
+                                animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                            ) { w -> if (forward) w / 4 else -w / 4 } +
+                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) +
+                                androidx.compose.animation.scaleIn(initialScale = 0.96f, animationSpec = androidx.compose.animation.core.tween(260))
+                            val exit = androidx.compose.animation.slideOutHorizontally(
+                                animationSpec = androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                            ) { w -> if (forward) -w / 6 else w / 6 } +
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+                            androidx.compose.animation.ContentTransform(enter, exit)
+                        },
+                        label = "tab_anim"
+                    ) { tab ->
                         when (tab) {
                             MainTab.REMOTE -> RemoteScreen(
                                 state = state,
