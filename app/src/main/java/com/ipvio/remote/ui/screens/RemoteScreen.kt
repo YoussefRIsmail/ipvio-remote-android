@@ -284,7 +284,7 @@ private fun TactileDPad(okLabel: String, onKey: (String) -> Unit) {
 
     Box(
         modifier = Modifier
-            .size(258.dp)
+            .size(220.dp)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(

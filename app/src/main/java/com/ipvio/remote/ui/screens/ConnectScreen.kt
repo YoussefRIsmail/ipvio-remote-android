@@ -49,15 +49,7 @@ fun ConnectScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -98,12 +90,12 @@ fun ConnectScreen(
                             )
                             val netLabel = buildString {
                                 if (state.scanSubnets.isNotEmpty()) append(state.scanSubnets.joinToString(", ") { "$it.x" })
-                                if (state.scanTotal > 0) append("  •  ${state.scanChecked}/${state.scanTotal}")
-                                if (state.scanOpenPorts > 0) append("  •  ${state.scanOpenPorts} open")
+                                if (state.scanTotal > 0) append(" • ${state.scanChecked}/${state.scanTotal}")
+                                if (state.scanOpenPorts > 0) append(" • ${state.scanOpenPorts} open")
                             }
                             if (netLabel.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
-                                Text(netLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("\u2066$netLabel\u2069", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
@@ -113,10 +105,18 @@ fun ConnectScreen(
                         } else {
                             if (state.scanSubnets.isNotEmpty()) {
                                 Text(
-                                    state.scanSubnets.joinToString(", ") { "$it.x:8765–8775" },
+                                    "\u2066${state.scanSubnets.joinToString(", ") { "$it.x:8765–8775" }}\u2069",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (state.discoveredTvs.isEmpty() && state.scanLastDiag.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "\u2066${state.scanLastDiag}\u2069",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                                    )
+                                }
                                 Spacer(Modifier.height(8.dp))
                             }
                             Button(

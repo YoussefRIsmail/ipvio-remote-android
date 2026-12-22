@@ -27,6 +27,8 @@ data class UiState(
     val scanChecked: Int = 0,
     val scanTotal: Int = 0,
     val scanOpenPorts: Int = 0,
+    val scanWifiBound: Boolean = false,
+    val scanLastDiag: String = "",
     val discoveredTvs: List<DiscoveredTv> = emptyList(),
     val authErrorMsg: String? = null,
     val lockoutSec: Int = 0,
@@ -199,7 +201,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             scanSubnets = st.subnets,
                             scanChecked = st.checkedHosts,
                             scanTotal = st.totalHosts,
-                            scanOpenPorts = st.openPortsFound
+                            scanOpenPorts = st.openPortsFound,
+                            scanWifiBound = st.wifiBound,
+                            scanLastDiag = st.lastDiag
                         )
                     }
                 },
